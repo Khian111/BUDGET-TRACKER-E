@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budget Tracker e-wallet</title>
+
+<!-- PWA Manifest -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4f46e5">
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<!-- Fancy Design CSS -->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
+
+body {
+    font-family: 'Roboto', sans-serif;
+    background: linear-gradient(135deg, #74ebd5, #acb6e5); /* gradient background */
+    margin:0;
+    display:flex;
+    justify-content:center;
+    align-items:flex-start;
+    padding:50px 10px;
+    min-height:100vh;
+}
+
+.container {
+    background: #fff;
+    border-radius: 20px;
+    width: 400px;
+    padding: 30px 25px;
+    box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+    transition: transform 0.3s ease;
+}
+
+.container:hover {
+    transform: translateY(-5px);
+}
+
+h2 {
+    font-size:16px;
+    color:#34495e;
+    text-transform: uppercase;
+    letter-spacing:1px;
+    margin-bottom:10px;
+    text-align:center;
+}
+
+.total-box {
+    font-size:2.5rem;
+    font-weight:700;
+    margin-bottom:25px;
+    text-align:center;
+    color:#e67e22;
+    background: #fff7f0;
+    padding: 15px;
+    border-radius: 15px;
+    box-shadow: inset 0 0 10px rgba(230,126,34,0.2);
+}
+
+input {
+    width:100%;
+    padding:12px;
+    margin:8px 0;
+    border-radius:10px;
+    border:1px solid #ccc;
+    font-size:14px;
+    transition: all 0.2s;
+}
+
+input:focus {
+    border-color:#3498db;
+    box-shadow: 0 0 10px rgba(52,152,219,0.2);
+    outline:none;
+}
+
+.button-row {
+    display:flex;
+    gap:10px;
+    margin:20px 0;
+}
+
+button {
+    flex:1;
+    padding:12px;
+    border:none;
+    border-radius:10px;
+    font-weight:700;
+    font-size:14px;
+    cursor:pointer;
+    transition: all 0.3s;
+}
+
+.btn-add {
+    background: linear-gradient(135deg,#3498db,#2980b9);
+    color:white;
+}
+
+.btn-add:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(52,152,219,0.4);
+}
+
+.btn-clear {
+    background: linear-gradient(135deg,#bdc3c7,#95a5a6);
+    color:#2c3e50;
+}
+
+.btn-clear:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(189,195,199,0.4);
+}
+
+ul {
+    list-style:none;
+    padding:0;
+    margin:0;
+    max-height:250px;
+    overflow-y:auto;
+    border-top:1px solid #eee;
+    border-radius:10px;
+}
+
+li {
+    display:flex;
+    justify-content:space-between;
+    padding:12px 10px;
+    border-bottom:1px solid #eee;
+    font-size:14px;
+    color:#34495e;
+    transition: all 0.2s;
+    border-radius:8px;
+    margin:4px 0;
+    background: #fdfdfd;
+}
+
+li:hover {
+    background: #f0f8ff;
+    transform: scale(1.01);
+}
+
+.delete-btn {
+    color:#e74c3c;
+    cursor:pointer;
+    margin-left:10px;
+}
+
+.delete-btn:hover {
+    color:#c0392b;
+}
+
+#resultBox {
+    margin-top:20px;
+    font-size:14px;
+    color:#2c3e50;
+    text-align:center;
+    background:#f1f8ff;
+    padding:12px;
+    border-radius:12px;
+    box-shadow: inset 0 0 8px rgba(52,152,219,0.1);
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Total of Item Purchased</h2>
+  <div class="total-box">P<span id="t">0.00</span></div>
+
+  <input type="text" id="k" placeholder="Item Name">
+  <input type="number" id="v" placeholder="Amount">
+  <input type="number" id="wallet" placeholder="E-Wallet Balance">
+
+  <div class="button-row">
+    <button class="btn-add" onclick="addItem()">Insert Item</button>
+    <button class="btn-clear" onclick="resetAll()">Reset</button>
+    <button class="btn-clear" onclick="predictBudget()">Predict</button>
+  </div>
+
+  <ul id="l"></ul>
+  <div id="resultBox"></div>
+</div>
+
+<script>
+const SB_URL="https://shedisapqpmxrglkigtc.supabase.co";
+const SB_KEY="sb_publishable_No92kpbaeQSGUVFh7qJPiQ_8UAGL16W";
+const sb = supabase.createClient(SB_URL, SB_KEY);
+
+const totalEl = document.getElementById('t');
+const listEl = document.getElementById('l');
+const nameInp = document.getElementById('k');
+const amtInp = document.getElementById('v');
+
+async function showData() {
+  const { data, error } = await sb.from('BUDGET_TRACKER').select('*').order('id');
+  if(error) return console.error(error);
+
+  listEl.innerHTML = "";
+  let total = 0;
+  data.forEach(item => {
+    total += parseFloat(item.amount);
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${item.item}</span>
+      <span>P${parseFloat(item.amount).toFixed(2)}
+      <i class="fas fa-times delete-btn" onclick="deleteItem(${item.id})"></i></span>`;
+    listEl.appendChild(li);
+  });
+  totalEl.innerText = total.toFixed(2);
+}
+
+async function addItem() {
+  const name = nameInp.value;
+  const amount = parseFloat(amtInp.value);
+  if(!name || amount <= 0) return;
+
+  await sb.from('BUDGET_TRACKER').insert([{ item:name, amount:amount }]);
+  nameInp.value = "";
+  amtInp.value = "";
+  showData();
+}
+
+async function deleteItem(id) {
+  await sb.from('BUDGET_TRACKER').delete().eq('id', id);
+  showData();
+}
+
+async function resetAll() {
+  if(confirm("Delete all history?")) {
+    await sb.from('BUDGET_TRACKER').delete().neq('id', 0);
+    showData();
+  }
+}
+
+async function predictBudget() {
+  const wallet = parseFloat(document.getElementById('wallet').value || 0);
+  const { data } = await sb.from('BUDGET_TRACKER').select('*');
+  let totalExpenses = 0;
+  data.forEach(i => totalExpenses += parseFloat(i.amount));
+
+  const remaining = wallet - totalExpenses;
+  const status = remaining < 0 ? "⚠️ Budget Short" : "✅ Budget Safe";
+
+  document.getElementById('resultBox').innerHTML = `
+    <b>Budget Prediction</b><br>
+    Wallet: P${wallet.toFixed(2)}<br>
+    Expenses: P${totalExpenses.toFixed(2)}<br>
+    Remaining: P${remaining.toFixed(2)}<br>
+    ${status}
+  `;
+}
+
+window.onload = showData;
+</script>
+
+</body>
+</html>
